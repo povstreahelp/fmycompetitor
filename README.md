@@ -1,36 +1,58 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# FMC — F My Competitor (Web App)
 
-## Getting Started
+Next.js 16 web app. Port of the Chrome extension.
 
-First, run the development server:
+## Architecture
+
+- **Frontend:** Next.js App Router + TypeScript + Tailwind v4 (mostly plain CSS — ported from extension).
+- **Auth + DB:** Supabase (`@supabase/ssr` for cookie-based auth).
+- **Scraping:** Apify actors — `clockworks/tiktok-scraper`, `apify/instagram-scraper` — invoked from `/api/scrape`.
+- **AI:** Gemini 2.5 Flash via `@google/generative-ai`. Users can override the server-configured key via Settings.
+- **Cron:** `vercel.json` schedules `/api/cron/daily-scrape` at 9:00 UTC daily.
+
+## Setup
+
+### 1. Environment variables
+
+Copy `.env.example` → `.env.local` and fill in:
+
+- `NEXT_PUBLIC_SUPABASE_URL` — already set to the existing project
+- `NEXT_PUBLIC_SUPABASE_ANON_KEY` — already set
+- `SUPABASE_SERVICE_ROLE_KEY` — **REQUIRED**, get from Supabase dashboard → Project Settings → API → `service_role`
+- `APIFY_TOKEN` — already set
+- `GEMINI_API_KEY` — get at [aistudio.google.com/apikey](https://aistudio.google.com/apikey)
+- `CRON_SECRET` — any random string (e.g. `openssl rand -hex 32`)
+
+### 2. Supabase schema
+
+Run `supabase/schema.sql` once in the Supabase SQL editor. It creates tables, RLS policies, and the auto-profile trigger.
+
+### 3. Dev
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Visit http://localhost:3000 → sign up → add a competitor → first scrape takes ~60-120s (Apify cold start).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### 4. Deploy to Vercel
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+vercel
+```
 
-## Learn More
+Add all env vars in the Vercel dashboard. Vercel Cron picks up `vercel.json` automatically.
 
-To learn more about Next.js, take a look at the following resources:
+## Scraping cost
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Each scrape = one Apify actor run. Rough costs on default pricing:
+- TikTok (30 videos): ~$0.30
+- Instagram (30 posts): ~$0.50
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Daily cron × N competitors × 30 days = your monthly Apify bill. Factor this into pricing.
 
-## Deploy on Vercel
+## Known gaps
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- No payments/subscription flow yet — `tier` is a `profiles` column you set manually in Supabase.
+- Post download buttons removed — not trivial in a web app (media URLs from Apify expire).
+- No real-time progress bar during scrape — the request blocks up to 5 minutes.
